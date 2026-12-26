@@ -90,7 +90,12 @@ class MCP:
         logging.info(tool_calls)
         result: list[Any] = []
         for tool_call in tool_calls:
-            tool = tools_by_name[tool_call["name"]]
+            tool = tools_by_name.get(tool_call["name"])
+            if tool is None:
+                error_msg = f"Tool '{tool_call['name']}' is not available."
+                logging.error(error_msg)
+                result.append(error_msg)
+                continue
             logging.info(tool_call["args"])
             try:
                 observation = asyncio.run(tool.ainvoke(tool_call["args"]))
