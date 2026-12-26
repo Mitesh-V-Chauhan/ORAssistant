@@ -18,6 +18,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ...agents.retriever_graph import RetrieverGraph
+from ...agents.retriever_mcp import parse_mcp_output
 from ...tools.vertex_models import create_vertex_chat
 from ...database import get_db
 from ...database import crud
@@ -188,6 +189,10 @@ def parse_agent_output(output: list) -> tuple[str, list[ContextSource], list[str
     if not validate_output_structure(output):
         log_invalid_output(output)
         return default_response, context_sources, tools
+
+    if "mcp_tools" in output[-1]:
+        mcp_response, tools = parse_mcp_output(output)
+        return mcp_response, context_sources, tools
 
     is_rag_agent, generate_key = get_agent_type(output)
 
@@ -537,6 +542,11 @@ async def get_response_stream(user_input: UserInput, db: Session | None) -> Any:
                 output_docs: list[Any] = event_data.get("output", [])
                 for document in output_docs:
                     urls.append(document.metadata["url"])
+
+            if chunk == "on_chain_end" and event["name"] == "mcp_tools":
+                for message in event["data"]["output"]["messages"]:
+                    chunks.append(f"{message.text}\n\n")
+                    yield chunks[-1]
 
             if chunk == "on_chat_model_stream" and current_llm_call_count == 2:
                 event_data_chunk: Any = event.get("data", {})

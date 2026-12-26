@@ -11,6 +11,7 @@ from rich.table import Table
 from sqlalchemy.orm import Session
 
 from src.agents.retriever_graph import RetrieverGraph
+from src.agents.retriever_mcp import parse_mcp_output
 from src.database import get_db, init_database
 from src.database import crud
 from src.tools.vertex_models import create_vertex_chat
@@ -91,6 +92,10 @@ def parse_output(output: list) -> tuple[str, list[str], list[str]]:
     if not isinstance(last, dict):
         logging.error(f"Last element is not a dict: {type(last)}")
         return fail_msg, [], []
+
+    if "mcp_tools" in last:
+        response, tools = parse_mcp_output(output)
+        return response, [], tools
 
     is_rag = "rag_generate" in last
     key = "rag_generate" if is_rag else "generate"

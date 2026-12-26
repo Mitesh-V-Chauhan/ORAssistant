@@ -4,12 +4,25 @@ from typing import Any
 from ..openroad_mcp.client.client import get_tools
 from langgraph.graph import END
 from .retriever_typing import AgentState
+from langchain_core.messages import ToolMessage
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.tools.base import ToolException
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_ollama import ChatOllama
 
 from ..prompts.tool_examples import mcp_system_prompt, few_shot_examples
+
+
+def parse_mcp_output(output: list[dict[str, Any]]) -> tuple[str, list[str]]:
+    """Return the answer and the tools of a run that ended in mcp_tools.
+
+    The answer is the result of each tool call, or the reply of the model if
+    it called no tool.
+    """
+    reply = output[-2]["mcp_agent"]["messages"][0]
+    results = (output[-1]["mcp_tools"] or {}).get("messages", [])
+    answer = "\n\n".join(message.text for message in results or [reply])
+    return answer, [tool_call["name"] for tool_call in reply.tool_calls]
 
 
 class MCP:
@@ -93,7 +106,14 @@ class MCP:
 
         logging.info("DONE")
         logging.info(result)
-        return {"messages": result}
+        # A tool returns text or a list of content blocks. The graph state holds
+        # messages, and it cannot convert a list of blocks to one.
+        return {
+            "messages": [
+                ToolMessage(content=content, tool_call_id=tool_call["id"])
+                for tool_call, content in zip(tool_calls, result)
+            ]
+        }
 
     def mcp_workflow(self) -> None:
         self.workflow.add_node("mcp_agent", self.mcp_agent)
